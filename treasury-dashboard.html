@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Treasury Copilot</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Cabinet+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+<style>
+:root {
+  --bg: #06070d;
+  --surface: #0d0f1a;
+  --surface2: #12152a;
+  --border: #1a1f35;
+  --border2: #242a45;
+  --green: #00d084;
+  --green-dim: rgba(0,208,132,0.1);
+  --blue: #4d8eff;
+  --blue-dim: rgba(77,142,255,0.1);
+  --amber: #f5a623;
+  --amber-dim: rgba(245,166,35,0.1);
+  --red: #ff5757;
+  --red-dim: rgba(255,87,87,0.1);
+  --text: #e2e4f0;
+  --text2: #8890b0;
+  --text3: #4a5070;
+  --mono: 'DM Mono', monospace;
+  --sans: 'Cabinet Grotesk', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100vh;}
+.ambient{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 60% 40% at 10% 20%,rgba(0,208,132,0.04) 0%,transparent 60%),radial-gradient(ellipse 50% 60% at 90% 80%,rgba(77,142,255,0.04) 0%,transparent 60%);}
+.grid-lines{position:fixed;inset:0;z-index:0;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,0.015) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.015) 1px,transparent 1px);background-size:48px 48px;}
+.app{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:24px 20px 80px;}
+.header{display:flex;align-items:center;justify-content:space-between;padding:0 0 28px;border-bottom:1px solid var(--border);margin-bottom:28px;}
+.logo{display:flex;align-items:center;gap:12px;}
+.logo-icon{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--green),#00a86b);display:flex;align-items:center;justify-content:center;font-size:18px;}
+.logo-text{font-size:18px;font-weight:800;}
+.logo-text span{color:var(--green);}
+.wallet-badge{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:8px 14px;font-family:var(--mono);font-size:12px;color:var(--text2);cursor:pointer;}
+.wallet-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+.connect-btn{background:var(--green);color:#000;border:none;border-radius:8px;padding:9px 18px;font-family:var(--sans);font-size:14px;font-weight:700;cursor:pointer;}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;}
+.stat-label{font-size:11px;font-family:var(--mono);color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;}
+.stat-value{font-size:22px;font-weight:800;}
+.stat-value.green{color:var(--green);}
+.stat-value.blue{color:var(--blue);}
+.stat-value.amber{color:var(--amber);}
+.stat-sub{font-size:11px;color:var(--text3);margin-top:4px;font-family:var(--mono);}
+.main-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.full-width{grid-column:1/-1;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
+.card-header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);}
+.card-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;}
+.card-body{padding:20px;}
+.upload-zone{border:2px dashed var(--border2);border-radius:10px;padding:32px 20px;text-align:center;cursor:pointer;transition:all 0.2s;}
+.upload-zone:hover{border-color:var(--green);background:rgba(0,208,132,0.05);}
+.upload-icon{font-size:32px;margin-bottom:10px;}
+.upload-text{font-size:13px;color:var(--text2);line-height:1.5;}
+.upload-text strong{color:var(--green);}
+#fileInput{display:none;}
+.ai-result{background:var(--surface2);border:1px solid var(--border2);border-radius:10px;padding:16px;margin-top:14px;display:none;}
+.ai-result.show{display:block;}
+.ai-label{font-size:10px;font-family:var(--mono);color:var(--green);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;}
+.field-row{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;}
+.field-label{font-size:10px;color:var(--text3);font-family:var(--mono);text-transform:uppercase;}
+.field-input{background:var(--surface);border:1px solid var(--border2);border-radius:6px;padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--text);outline:none;width:100%;}
+.ai-rec{background:linear-gradient(135deg,rgba(0,208,132,0.06),rgba(77,142,255,0.04));border:1px solid rgba(0,208,132,0.2);border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.6;color:var(--text2);margin-top:14px;display:none;}
+.ai-rec.show{display:block;}
+.ai-rec-header{font-size:10px;font-family:var(--mono);color:var(--green);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;}
+.btn{border:none;border-radius:8px;padding:10px 18px;font-family:var(--sans);font-size:13px;font-weight:700;cursor:pointer;transition:all 0.2s;display:inline-flex;align-items:center;gap:6px;}
+.btn-primary{background:var(--green);color:#000;}
+.btn-primary:disabled{background:var(--border2);color:var(--text3);cursor:not-allowed;}
+.btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--border2);}
+.btn-danger{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,87,87,0.2);}
+.btn-full{width:100%;justify-content:center;margin-top:12px;}
+.invoice-list{display:flex;flex-direction:column;gap:8px;}
+.invoice-item{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;}
+.invoice-left{display:flex;flex-direction:column;gap:4px;}
+.invoice-desc{font-size:13px;font-weight:600;}
+.invoice-meta{font-size:11px;font-family:var(--mono);color:var(--text3);}
+.invoice-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.invoice-amount{font-size:14px;font-weight:700;font-family:var(--mono);}
+.status-badge{font-size:10px;font-family:var(--mono);padding:3px 8px;border-radius:4px;text-transform:uppercase;}
+.status-pending{background:var(--amber-dim);color:var(--amber);}
+.status-approved{background:var(--blue-dim);color:var(--blue);}
+.status-paid{background:rgba(0,208,132,0.1);color:var(--green);}
+.status-cancelled{background:var(--red-dim);color:var(--red);}
+.invoice-actions{display:flex;gap:6px;}
+.timeline{display:flex;flex-direction:column;}
+.timeline-item{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--border);}
+.timeline-item:last-child{border-bottom:none;}
+.timeline-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;}
+.timeline-dot.green{background:rgba(0,208,132,0.1);border:1px solid var(--green);}
+.timeline-dot.blue{background:var(--blue-dim);border:1px solid var(--blue);}
+.timeline-dot.amber{background:var(--amber-dim);border:1px solid var(--amber);}
+.timeline-content{flex:1;}
+.timeline-title{font-size:13px;font-weight:600;margin-bottom:3px;}
+.timeline-sub{font-size:11px;font-family:var(--mono);color:var(--text3);}
+.timeline-hash{font-size:10px;font-family:var(--mono);color:var(--blue);text-decoration:none;}
+.timeline-time{font-size:10px;font-family:var(--mono);color:var(--text3);margin-top:4px;}
+.spinner{width:16px;height:16px;border:2px solid var(--border2);border-top-color:var(--green);border-radius:50%;animation:spin 0.8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast-container{position:fixed;top:20px;right:20px;z-index:1000;display:flex;flex-direction:column;gap:8px;}
+.toast{background:var(--surface2);border:1px solid var(--border2);border-radius:10px;padding:12px 16px;font-size:13px;min-width:260px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 32px rgba(0,0,0,0.4);}
+.toast.success{border-color:rgba(0,208,132,0.3);}
+.toast.error{border-color:rgba(255,87,87,0.3);}
+.toast.info{border-color:rgba(77,142,255,0.3);}
+.empty{text-align:center;padding:32px 20px;color:var(--text3);}
+.empty-icon{font-size:32px;margin-bottom:8px;}
+.loading-row{display:flex;align-items:center;gap:10px;padding:8px 0;color:var(--text2);font-size:13px;}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr);}.main-grid{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="ambient"></div>
+<div class="grid-lines"></div>
+<div class="toast-container" id="toasts"></div>
+<div class="app">
+  <div class="header">
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div class="logo-text">Treasury<span>Copilot</span></div>
+    </div>
+    <div class="header-right" style="display:flex;gap:12px;align-items:center;">
+      <div class="wallet-badge" id="walletBadge" onclick="connectWallet()" style="display:none">
+        <div class="wallet-dot"></div>
+        <span id="walletAddr">Not connected</span>
+      </div>
+      <button class="connect-btn" id="connectBtn" onclick="connectWallet()">Connect Wallet</button>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="stat-label">USDC Balance</div><div class="stat-value green" id="statBalance">—</div><div class="stat-sub">Available</div></div>
+    <div class="stat"><div class="stat-label">Total Invoices</div><div class="stat-value blue" id="statTotal">0</div><div class="stat-sub">All time</div></div>
+    <div class="stat"><div class="stat-label">Total Paid</div><div class="stat-value green" id="statPaid">$0</div><div class="stat-sub">USDC sent</div></div>
+    <div class="stat"><div class="stat-label">Pending</div><div class="stat-value amber" id="statPending">0</div><div class="stat-sub">Awaiting action</div></div>
+  </div>
+  <div class="main-grid">
+    <div class="card">
+      <div class="card-header"><div class="card-title"><span>🤖</span> AI Invoice Parser</div></div>
+      <div class="card-body">
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="handleDrop(event)">
+          <div class="upload-icon">📄</div>
+          <div class="upload-text"><strong>Drop invoice here</strong> or click to upload<br/>PDF, JPG, PNG — AI extracts all fields</div>
+        </div>
+        <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png" onchange="handleFile(event)"/>
+        <div class="ai-result" id="aiResult">
+          <div class="ai-label">✦ AI Extracted Data</div>
+          <div class="field-row"><div class="field-label">Recipient Address</div><input class="field-input" id="f_recipient" placeholder="0x..."/></div>
+          <div class="field-row"><div class="field-label">Amount (USDC)</div><input class="field-input" id="f_amount" placeholder="0.00"/></div>
+          <div class="field-row"><div class="field-label">Description</div><input class="field-input" id="f_desc" placeholder="Invoice description"/></div>
+          <button class="btn btn-primary btn-full" id="createBtn" onclick="createInvoice()">Create Invoice on Arc</button>
+        </div>
+        <div class="ai-rec" id="aiRec">
+          <div class="ai-rec-header">🧠 AI Insight</div>
+          <div id="aiRecText"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span>✅</span> Approval Queue</div>
+        <button class="btn btn-ghost" onclick="loadInvoices()" style="padding:6px 12px;font-size:12px;">Refresh</button>
+      </div>
+      <div class="card-body">
+        <div class="invoice-list" id="invoiceList">
+          <div class="empty"><div class="empty-icon">📭</div><div>No invoices yet.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card full-width">
+      <div class="card-header">
+        <div class="card-title"><span>⏱</span> Activity Timeline</div>
+        <span style="font-size:11px;font-family:var(--mono);color:var(--text3);">Arc Testnet</span>
+      </div>
+      <div class="card-body">
+        <div class="timeline" id="timeline">
+          <div class="empty"><div class="empty-icon">🕐</div><div>Activity will appear here.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const CONTRACT_ADDRESS = "0x13002b576eBd7ecBa8BE87bf7db4834B40fB39E3";
+const USDC_ADDRESS = "0x3600000000000000000000000000000000000000";
+const RPC_URL = "https://rpc.testnet.arc.network";
+const CHAIN_ID = 5042002;
+const EXPLORER = "https://testnet.arcscan.app";
+const CONTRACT_ABI = [
+  "function createInvoice(address,uint256,string) returns(uint256)",
+  "function approveInvoice(uint256)",
+  "function payInvoice(uint256)",
+  "function cancelInvoice(uint256)",
+  "function getInvoice(uint256) view returns(tuple(uint256 id,address payer,address recipient,uint256 amount,string description,uint8 status,uint256 createdAt,uint256 paidAt))",
+  "function getMyInvoices() view returns(uint256[])"
+];
+const USDC_ABI = [
+  "function approve(address,uint256) returns(bool)",
+  "function allowance(address,address) view returns(uint256)",
+  "function balanceOf(address) view returns(uint256)"
+];
+let provider,signer,contract,usdcContract,walletAddress;
+let invoices=[],timelineItems=[];
+
+async function connectWallet(){
+  if(!window.ethereum)return toast("MetaMask not found","error");
+  try{
+    await window.ethereum.request({method:"eth_requestAccounts"});
+    try{
+      await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x"+CHAIN_ID.toString(16)}]});
+    }catch(e){
+      if(e.code===4902){
+        await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0x"+CHAIN_ID.toString(16),chainName:"Arc Testnet",nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},rpcUrls:[RPC_URL],blockExplorerUrls:[EXPLORER]}]});
+      }
+    }
+    provider=new ethers.BrowserProvider(window.ethereum);
+    signer=await provider.getSigner();
+    walletAddress=await signer.getAddress();
+    contract=new ethers.Contract(CONTRACT_ADDRESS,CONTRACT_ABI,signer);
+    usdcContract=new ethers.Contract(USDC_ADDRESS,USDC_ABI,signer);
+    document.getElementById("connectBtn").style.display="none";
+    document.getElementById("walletBadge").style.display="flex";
+    document.getElementById("walletAddr").textContent=walletAddress.slice(0,6)+"..."+walletAddress.slice(-4);
+    toast("Wallet connected!","success");
+    loadBalance();loadInvoices();
+  }catch(e){toast("Connection failed: "+e.message,"error");}
+}
+
+async function loadBalance(){
+  try{
+    const bal=await provider.getBalance(walletAddress);
+    document.getElementById("statBalance").textContent="$"+parseFloat(ethers.formatEther(bal)).toFixed(4);
+  }catch(e){}
+}
+
+function handleDrop(e){e.preventDefault();document.getElementById("uploadZone").classList.remove("drag");const f=e.dataTransfer.files[0];if(f)processFile(f);}
+function handleFile(e){const f=e.target.files[0];if(f)processFile(f);}
+
+async function processFile(file){
+  document.getElementById("uploadZone").innerHTML='<div class="loading-row" style="justify-content:center"><div class="spinner"></div><span>Analyzing with AI...</span></div>';
+  try{
+    const base64=await fileToBase64(file);
+    const isImage=file.type.startsWith("image/");
+    const messages=[];
+    if(isImage){
+      messages.push({role:"user",content:[
+        {type:"image",source:{type:"base64",media_type:file.type,data:base64}},
+        {type:"text",text:'Extract invoice details. Return ONLY JSON: {"recipient":"ethereum address or 0x000...000","amount":"number only","description":"brief description","vendor":"vendor name"}'}
+      ]});
+    }else{
+      messages.push({role:"user",content:'Extract invoice payment details. Return ONLY JSON: {"recipient":"ethereum address or 0x000...000","amount":"number only","description":"brief description","vendor":"vendor name"}'});
+    }
+    const response=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:500,messages})
+    });
+    const data=await response.json();
+    const text=data.content[0].text.replace(/```json|```/g,"").trim();
+    const parsed=JSON.parse(text);
+    document.getElementById("uploadZone").innerHTML='<div class="upload-icon">✅</div><div class="upload-text"><strong>'+file.name+'</strong> analyzed</div>';
+    document.getElementById("f_recipient").value=parsed.recipient||"";
+    document.getElementById("f_amount").value=parsed.amount||"";
+    document.getElementById("f_desc").value=parsed.description||(parsed.vendor?"Invoice from "+parsed.vendor:"");
+    document.getElementById("aiResult").classList.add("show");
+    toast("Invoice parsed!","success");
+    showAIInsight(parsed);
+  }catch(e){
+    document.getElementById("uploadZone").innerHTML='<div class="upload-icon">📄</div><div class="upload-text"><strong>Drop invoice here</strong> or click to upload</div>';
+    toast("AI parsing failed. Fill manually.","error");
+    document.getElementById("aiResult").classList.add("show");
+  }
+}
+
+function fileToBase64(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=rej;r.readAsDataURL(file);});}
+
+async function showAIInsight(data){
+  const rec=document.getElementById("aiRec");
+  const txt=document.getElementById("aiRecText");
+  rec.classList.add("show");
+  txt.textContent="Analyzing...";
+  try{
+    const response=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:200,messages:[{role:"user",content:"You are an AI treasury advisor. Invoice data: "+JSON.stringify(data)+". Give a 1-2 sentence sharp insight about this payment. Be concise and actionable."}]})
+    });
+    const d=await response.json();
+    txt.textContent=d.content[0].text;
+  }catch(e){txt.textContent="Verify recipient address before approving payment.";}
+}
+
+async function createInvoice(){
+  if(!signer)return toast("Connect wallet first","error");
+  const recipient=document.getElementById("f_recipient").value.trim();
+  const amount=document.getElementById("f_amount").value.trim();
+  const desc=document.getElementById("f_desc").value.trim();
+  if(!recipient||!amount||!desc)return toast("Fill all fields","error");
+  if(!ethers.isAddress(recipient))return toast("Invalid recipient address","error");
+  const btn=document.getElementById("createBtn");
+  btn.disabled=true;btn.innerHTML='<div class="spinner"></div> Creating...';
+  try{
+    const amountWei=ethers.parseUnits(amount,6);
+    const tx=await contract.createInvoice(recipient,amountWei,desc);
+    toast("Submitted...","info");
+    await tx.wait();
+    addTimeline({icon:"📄",color:"blue",title:"Invoice Created — $"+amount+" USDC",sub:desc,hash:tx.hash,time:new Date().toLocaleTimeString()});
+    toast("Invoice created on Arc!","success");
+    loadInvoices();updateStats();
+  }catch(e){toast("Error: "+(e.reason||e.message),"error");}
+  btn.disabled=false;btn.innerHTML="Create Invoice on Arc";
+}
+
+async function approveInvoice(id){
+  try{
+    const tx=await contract.approveInvoice(id);
+    toast("Approving...","info");await tx.wait();
+    addTimeline({icon:"✅",color:"green",title:"Invoice #"+id+" Approved",sub:"Ready for payment",hash:tx.hash,time:new Date().toLocaleTimeString()});
+    toast("Approved!","success");loadInvoices();
+  }catch(e){toast("Error: "+(e.reason||e.message),"error");}
+}
+
+async function payInvoice(id,amount){
+  try{
+    toast("Approving USDC...","info");
+    const approveTx=await usdcContract.approve(CONTRACT_ADDRESS,amount);
+    await approveTx.wait();
+    toast("Sending payment...","info");
+    const tx=await contract.payInvoice(id);await tx.wait();
+    const fmt=parseFloat(ethers.formatUnits(amount,6)).toFixed(2);
+    addTimeline({icon:"💸",color:"green",title:"Invoice #"+id+" Paid — $"+fmt+" USDC",sub:"Confirmed on Arc Testnet",hash:tx.hash,time:new Date().toLocaleTimeString()});
+    toast("Payment sent!","success");loadInvoices();loadBalance();updateStats();
+  }catch(e){toast("Error: "+(e.reason||e.message),"error");}
+}
+
+async function cancelInvoice(id){
+  try{
+    const tx=await contract.cancelInvoice(id);await tx.wait();
+    addTimeline({icon:"❌",color:"amber",title:"Invoice #"+id+" Cancelled",sub:"",hash:tx.hash,time:new Date().toLocaleTimeString()});
+    toast("Cancelled","info");loadInvoices();
+  }catch(e){toast("Error: "+(e.reason||e.message),"error");}
+}
+
+async function loadInvoices(){
+  if(!contract)return;
+  const list=document.getElementById("invoiceList");
+  list.innerHTML='<div class="loading-row"><div class="spinner"></div><span>Loading...</span></div>';
+  try{
+    const ids=await contract.getMyInvoices();
+    invoices=[];
+    for(const id of ids){const inv=await contract.getInvoice(id);invoices.push(inv);}
+    renderInvoices();updateStats();
+  }catch(e){list.innerHTML='<div class="empty">Failed to load invoices.</div>';}
+}
+
+function renderInvoices(){
+  const list=document.getElementById("invoiceList");
+  if(invoices.length===0){list.innerHTML='<div class="empty"><div class="empty-icon">📭</div><div>No invoices yet.</div></div>';return;}
+  const statuses=["Pending","Approved","Paid","Cancelled"];
+  const statusClass=["status-pending","status-approved","status-paid","status-cancelled"];
+  list.innerHTML=[...invoices].reverse().map(inv=>{
+    const amount=parseFloat(ethers.formatUnits(inv.amount,6)).toFixed(2);
+    const status=Number(inv.status);const id=Number(inv.id);
+    const short=inv.recipient.slice(0,6)+"..."+inv.recipient.slice(-4);
+    let actions="";
+    if(status===0)actions=`<button class="btn btn-ghost" style="padding:5px 10px;font-size:11px;" onclick="approveInvoice(${id})">Approve</button><button class="btn btn-danger" style="padding:5px 10px;font-size:11px;" onclick="cancelInvoice(${id})">Cancel</button>`;
+    else if(status===1)actions=`<button class="btn btn-primary" style="padding:5px 10px;font-size:11px;" onclick="payInvoice(${id},'${inv.amount}')">Pay Now</button><button class="btn btn-danger" style="padding:5px 10px;font-size:11px;" onclick="cancelInvoice(${id})">Cancel</button>`;
+    return`<div class="invoice-item"><div class="invoice-left"><div class="invoice-desc">${inv.description.slice(0,40)}</div><div class="invoice-meta">→ ${short} · #${id}</div></div><div class="invoice-right"><div class="invoice-amount">$${amount}</div><div class="status-badge ${statusClass[status]}">${statuses[status]}</div><div class="invoice-actions">${actions}</div></div></div>`;
+  }).join("");
+}
+
+function updateStats(){
+  const paid=invoices.filter(i=>Number(i.status)===2);
+  const pending=invoices.filter(i=>Number(i.status)===0||Number(i.status)===1).length;
+  const totalPaid=paid.reduce((s,i)=>s+parseFloat(ethers.formatUnits(i.amount,6)),0);
+  document.getElementById("statTotal").textContent=invoices.length;
+  document.getElementById("statPaid").textContent="$"+totalPaid.toFixed(2);
+  document.getElementById("statPending").textContent=pending;
+}
+
+function addTimeline(item){timelineItems.unshift(item);renderTimeline();}
+function renderTimeline(){
+  const el=document.getElementById("timeline");
+  if(timelineItems.length===0){el.innerHTML='<div class="empty"><div class="empty-icon">🕐</div><div>Activity will appear here.</div></div>';return;}
+  el.innerHTML=timelineItems.map(item=>`<div class="timeline-item"><div class="timeline-dot ${item.color}">${item.icon}</div><div class="timeline-content"><div class="timeline-title">${item.title}</div>${item.sub?`<div class="timeline-sub">${item.sub}</div>`:""}<a class="timeline-hash" href="${EXPLORER}/tx/${item.hash}" target="_blank">TX: ${item.hash.slice(0,16)}...↗</a><div class="timeline-time">${item.time}</div></div></div>`).join("");
+}
+
+function toast(msg,type="info"){
+  const icons={success:"✅",error:"❌",info:"ℹ️"};
+  const el=document.createElement("div");
+  el.className="toast "+type;
+  el.innerHTML=`<span>${icons[type]}</span><span>${msg}</span>`;
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(()=>el.remove(),4000);
+}
+renderTimeline();
+</script>
+</body>
+</html>
